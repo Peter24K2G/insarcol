@@ -1,0 +1,22 @@
+name: insar-isce2
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  # ISCE2 generally supports older Python versions; pin for stability.
+  - python=3.10
+  - pip
+  - isce2
+  - numpy
+  - scipy
+  - h5py
+  - netcdf4
+  - gdal
+  - rasterio
+  - shapely
+  - matplotlib
+  # MintPy is used for time-series inversion + geocoding in this workflow.
+  - mintpy
+  # MintPy geocoding commonly uses pyresample.
+  - pyresample
+  - tqdm

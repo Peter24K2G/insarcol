@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "AOI_example"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-99.50, 19.00],
+            [-98.80, 19.00],
+            [-98.80, 19.70],
+            [-99.50, 19.70],
+            [-99.50, 19.00]
+          ]
+        ]
+      }
+    }
+  ]
+}

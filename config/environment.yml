@@ -1,0 +1,29 @@
+name: insar-mintpy
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python>=3.10
+  - pip
+  - numpy
+  - scipy
+  - pandas
+  - xarray
+  - matplotlib
+  - cartopy
+  - pyproj
+  - shapely
+  - geopandas
+  - rasterio
+  - gdal
+  - h5py
+  - netcdf4
+  - tqdm
+  - requests
+  - click
+  - pyyaml
+  - dask
+  - distributed
+  - mintpy
+  - pip:
+      - asf_search>=8

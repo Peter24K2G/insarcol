@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+.eggs/
+*.egg-info/
+dist/
+build/
+
+# IDE/editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# Project heavy/generated data
+work/
+external/
+*.h5
+*.nc
+*.tif
+*.zip
+*.SAFE/
+
+# Credentials / secrets
+credentials/
+*.netrc
+*.token
+.env
+.env.*
+
+# Logs
+*.log
+*.pid
