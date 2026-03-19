@@ -1,0 +1,246 @@
+\chapter{Desarrollo y publicación del módulo \texttt{insarcol} para procesamiento InSAR reproducible}
+\label{sec:modulo_insarcol}
+
+% Requiere en el preámbulo:
+% \usepackage{tikz}
+% \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+% \usepackage{float}
+% \usepackage{hyperref}
+
+\section{Introducción}
+
+Con el fin de complementar el procesamiento satelital de deformación superficial desarrollado en este trabajo, se implementó el módulo \texttt{insarcol}, una herramienta de línea de comandos orientada a la automatización del flujo InSAR en Colombia. El módulo integra etapas de pre-validación, preparación de stack ISCE2, ejecución de MintPy, exportación a NetCDF y control de calidad de resultados.
+
+A diferencia de un conjunto de scripts aislados, \texttt{insarcol} encapsula el flujo metodológico en comandos trazables y repetibles, reduciendo errores operativos y mejorando la reproducibilidad científica. Esta aproximación permite que otros investigadores ejecuten el mismo pipeline en nuevas áreas de estudio conservando criterios de calidad y estructura de salida homogénea.
+
+\section{Objetivo del módulo \texttt{insarcol}}
+
+El módulo \texttt{insarcol} fue diseñado para:
+
+\begin{itemize}
+    \item estandarizar la ejecución de pipelines InSAR basados en ISCE2 + MintPy;
+    \item reducir la dependencia de ejecución manual de múltiples scripts;
+    \item asegurar trazabilidad de parámetros (AOI, órbita, path, fechas, estrategia temporal);
+    \item habilitar una distribución portable para diferentes entornos de cómputo;
+    \item facilitar transferencia tecnológica y reutilización por terceros.
+\end{itemize}
+
+\section{Arquitectura funcional del módulo}
+
+\subsection{Componentes principales}
+
+La arquitectura de \texttt{insarcol} se organiza en cuatro bloques funcionales:
+
+\begin{enumerate}
+    \item \textbf{Interfaz CLI}: comandos de alto nivel para el usuario (preflight, run, export, scan-logs).
+    \item \textbf{Orquestación de procesos}: integración con scripts de descarga y preparación ISCE2.
+    \item \textbf{Motor de series temporales}: ejecución de MintPy y productos derivados.
+    \item \textbf{Exportación y control de calidad}: NetCDF final, clipping por AOI, metadatos y validaciones.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.7cm and 1.7cm,
+    block/.style={rectangle, rounded corners, draw=black, thick, align=center, minimum width=3.4cm, minimum height=1.1cm, fill=gray!10},
+    data/.style={trapezium, trapezium left angle=70, trapezium right angle=110, draw=black, thick, align=center, minimum width=3.0cm, minimum height=1.0cm, fill=blue!8},
+    arr/.style={-{Latex[length=3mm]}, thick}
+]
+
+\node[data] (in) {Entradas\\SLC + DEM + AOI};
+\node[block, right=of in] (cli) {CLI \texttt{insarcol}\\(Typer/Python)};
+\node[block, right=of cli] (isce) {Preparación ISCE2\\\texttt{isce-prepare}, \texttt{isce-run}};
+\node[block, below=of isce] (mintpy) {Inversión MintPy\\\texttt{mintpy-run}};
+\node[block, left=of mintpy] (export) {Exportación y QA\\\texttt{export-timeseries}, \texttt{scan-logs}};
+\node[data, left=of export] (out) {Salidas\\NetCDF + HDF5 + Figuras};
+
+\draw[arr] (in) -- (cli);
+\draw[arr] (cli) -- (isce);
+\draw[arr] (isce) -- (mintpy);
+\draw[arr] (mintpy) -- (export);
+\draw[arr] (export) -- (out);
+\draw[arr, dashed] (cli) |- (export);
+
+\end{tikzpicture}
+\caption{Arquitectura funcional del módulo \texttt{insarcol} como capa de orquestación reproducible para procesamiento InSAR.}
+\label{fig:arquitectura_insarcol}
+\end{figure}
+
+\section{Comandos estratégicos del CLI}
+
+\subsection{Comando de validación previa (\texttt{preflight})}
+
+\textbf{Propósito:} ejecutar diagnóstico operativo antes del procesamiento pesado.
+
+\textbf{Verificaciones realizadas:}
+\begin{itemize}
+    \item existencia y permisos de credenciales (\texttt{~/.netrc});
+    \item disponibilidad de entornos conda y ejecutables requeridos;
+    \item cobertura temporal estimada por mes para la AOI;
+    \item detección temprana de errores recurrentes en logs.
+\end{itemize}
+
+\textbf{Ejemplo:}
+\begin{verbatim}
+insarcol preflight \
+  --aoi vmm_desc69 \
+  --bbox -74.10 7.07 -73.46 8.43 \
+  --start 2014-10-01 --end 2026-01-17 \
+  --orbit DESC --path-number 69 \
+  --dem /ruta/dem.tif \
+  --monthly --monthly-strategy grace --monthly-target-day 15
+\end{verbatim}
+
+\subsection{Comando integral (\texttt{run})}
+
+\textbf{Propósito:} ejecutar en una sola interfaz la cadena descarga $\rightarrow$ preparación ISCE2 $\rightarrow$ MintPy $\rightarrow$ exportación NetCDF.
+
+\begin{verbatim}
+insarcol run \
+  --aoi vmm_desc69 \
+  --bbox -74.10 7.07 -73.46 8.43 \
+  --start 2017-10-01 --end 2025-10-12 \
+  --orbit DESC --path-number 69 \
+  --dem /ruta/dem.tif \
+  --monthly --monthly-strategy grace --monthly-target-day 15
+\end{verbatim}
+
+\subsection{Exportación final (\texttt{export-timeseries})}
+
+\textbf{Propósito:} generar un NetCDF final limpio, con máscara de huella válida y recorte espacial al dominio de interés.
+
+\begin{verbatim}
+insarcol export-timeseries \
+  --mintpy-workdir work/mintpy_isce \
+  --isce-run-dir work/isce2/vmm_desc69_DESC_path69/topsStack
+\end{verbatim}
+
+\section{Flujo metodológico representado con TikZ}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.45cm,
+    step/.style={rectangle, draw=black, thick, rounded corners, minimum width=10.8cm, minimum height=0.95cm, align=left, fill=green!6},
+    arr/.style={-{Latex[length=3mm]}, thick}
+]
+
+\node[step] (s1) {\textbf{1. Definición de AOI y parámetros} (bbox, órbita, path, fechas)};
+\node[step, below=of s1] (s2) {\textbf{2. Diagnóstico preflight} (credenciales, cobertura mensual, validaciones)};
+\node[step, below=of s2] (s3) {\textbf{3. Selección/descarga SLC} (estrategia temporal mensual o subset)};
+\node[step, below=of s3] (s4) {\textbf{4. Preparación ISCE2} (run\_files, coregistro, interferogramas)};
+\node[step, below=of s4] (s5) {\textbf{5. Inversión MintPy} (serie temporal, velocidad, coherencia)};
+\node[step, below=of s5] (s6) {\textbf{6. Exportación y QA} (NetCDF final, clipping, metadatos)};
+
+\draw[arr] (s1) -- (s2);
+\draw[arr] (s2) -- (s3);
+\draw[arr] (s3) -- (s4);
+\draw[arr] (s4) -- (s5);
+\draw[arr] (s5) -- (s6);
+
+\end{tikzpicture}
+\caption{Pipeline operacional de \texttt{insarcol} para procesamiento InSAR reproducible en estudios de subsidencia.}
+\label{fig:pipeline_insarcol}
+\end{figure}
+
+\section{Estrategia de portabilidad y ejecutabilidad}
+
+\subsection{Distribución como paquete Python}
+
+El módulo se empaquetó con \texttt{pyproject.toml} y punto de entrada de consola:
+
+\begin{verbatim}
+[project.scripts]
+insarcol = "insarcol.cli:app"
+\end{verbatim}
+
+Esto habilita instalación editable y ejecución directa vía comando \texttt{insarcol}.
+
+\subsection{Ejecución portable en contenedor}
+
+Para facilitar adopción por terceros, se incorporó una imagen portable basada en Docker, donde \texttt{insarcol} es el \texttt{ENTRYPOINT}. El comportamiento permite ejecutar el CLI sin instalación manual del paquete en el host.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.6cm and 1.8cm,
+    host/.style={rectangle, draw=black, thick, rounded corners, minimum width=3.8cm, minimum height=1.1cm, fill=orange!10, align=center},
+    box/.style={rectangle, draw=black, thick, rounded corners, minimum width=4.0cm, minimum height=1.1cm, fill=cyan!8, align=center},
+    arr/.style={-{Latex[length=3mm]}, thick}
+]
+
+\node[host] (u) {Usuario / Investigador};
+\node[box, right=of u] (d) {Docker image\\\texttt{insarcol:0.2.0}};
+\node[box, right=of d] (c) {Comando ejecutado\\\texttt{insarcol --help}};
+\node[box, below=of d] (w) {Volumen montado\\AOI, DEM, salidas};
+
+\draw[arr] (u) -- (d);
+\draw[arr] (d) -- (c);
+\draw[arr] (w) -- (d);
+\draw[arr, dashed] (c) |- (w);
+
+\end{tikzpicture}
+\caption{Esquema de ejecutabilidad portable de \texttt{insarcol} mediante contenedor.}
+\label{fig:portable_insarcol}
+\end{figure}
+
+\subsection{Comandos de portabilidad}
+
+\begin{verbatim}
+# Build imagen portable
+docker build -t insarcol:0.2.0 .
+
+# Ejecución básica
+docker run --rm insarcol:0.2.0 --help
+
+# Ejecución con volumen de trabajo
+docker run --rm -it -v "$PWD":/workspace -w /workspace insarcol:0.2.0 version
+\end{verbatim}
+
+\section{Publicación y documentación del repositorio}
+
+El código del módulo \texttt{insarcol} fue publicado con documentación de instalación y ejecución portable en GitHub.
+
+\textbf{Repositorio oficial del módulo:}
+
+\begin{center}
+\href{https://github.com/Peter24K2G/insarcol}{https://github.com/Peter24K2G/insarcol}
+\end{center}
+
+\textbf{Guía de ejecución portable:}
+
+\begin{center}
+\href{https://github.com/Peter24K2G/insarcol/blob/main/docs/PORTABLE_EXECUTION.md}{https://github.com/Peter24K2G/insarcol/blob/main/docs/PORTABLE\_EXECUTION.md}
+\end{center}
+
+\textbf{Integración continua (verificación de ejecutabilidad):}
+
+\begin{center}
+\href{https://github.com/Peter24K2G/insarcol/actions/workflows/ci.yml}{https://github.com/Peter24K2G/insarcol/actions/workflows/ci.yml}
+\end{center}
+
+\textbf{Documentación clave incluida en el repositorio:}
+\begin{itemize}
+    \item guía de instalación base y comandos operativos en \texttt{README.md};
+    \item guía de ejecución portable en \texttt{docs/PORTABLE\_EXECUTION.md};
+    \item archivo \texttt{Dockerfile} para despliegue reproducible del CLI;
+    \item configuración de empaquetado en \texttt{pyproject.toml}.
+\end{itemize}
+
+\section{Buenas prácticas de reproducibilidad implementadas}
+
+\begin{enumerate}
+    \item \textbf{Trazabilidad de parámetros}: se registran AOI, fechas y estrategia temporal en metadatos de ejecución.
+    \item \textbf{Interfaz estable}: comandos tipados con Typer para minimizar errores de entrada.
+    \item \textbf{Estandarización de salida}: estructura homogénea para HDF5/NetCDF y artefactos de QA.
+    \item \textbf{Portabilidad}: soporte de instalación por paquete y ejecución en contenedor.
+    \item \textbf{Documentación operativa}: ejemplos reproducibles para usuarios nuevos.
+\end{enumerate}
+
+\section{Integración con el capítulo de desarrollo de módulos}
+
+El módulo \texttt{insarcol} complementa el enfoque modular presentado previamente para \texttt{UNgroundwater}. Mientras \texttt{UNgroundwater} aborda el procesamiento hidrogeológico GRACE/GLDAS, \texttt{insarcol} operacionaliza la capa InSAR de deformación superficial. Ambos módulos convergen en una arquitectura de investigación reproducible para evaluación multifuente de cuencas sedimentarias colombianas.
+
+\section{Conclusiones}
+
+La implementación y publicación de \texttt{insarcol} como módulo portable permite transferir el flujo InSAR más allá del entorno local de desarrollo, mejorando replicabilidad, interoperabilidad y sostenibilidad técnica del proyecto. Su arquitectura por comandos, junto con su distribución documentada en GitHub, fortalece la trazabilidad científica y facilita futuras extensiones orientadas a monitoreo geodinámico y soporte de decisiones en contextos de almacenamiento geológico de CO$_2$.
